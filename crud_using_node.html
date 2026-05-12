@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<body>
+
+<!-- Section: User Input (Search) -->
+<div id="setup-view">
+    <h3>Database Manager</h3>
+    <input type="text" id="table-input" placeholder="Table Name">
+    <button onclick="actions.loadTable()">Load Table</button>
+</div>
+
+<!-- Section: Display & Editing -->
+<div id="manager-view" style="display:none;">
+    <h2 id="table-title"></h2>
+    <button id="add-btn" onclick="ui.toggleEditor(true)">+ New Row</button>
+    
+    <div id="editor-pane" style="display:none;">
+        <div id="input-fields"></div>
+        <button onclick="actions.saveEntry()">Confirm</button>
+        <button onclick="ui.toggleEditor(false)">Cancel</button>
+    </div>
+
+    <div id="table-container">
+        <table border="1">
+            <thead><tr id="table-header"></tr></thead>
+            <tbody id="table-body"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+
+    const port_number = 5050;
+
+    const store = {
+        tableName: "",
+        columns: [],
+        rows: []
+    };
+
+    const ui = {
+        renderAll()
+        {
+            document.getElementById('setup-view').style.display = 'none';
+            document.getElementById('manager-view').style.display = 'block';
+            document.getElementById('table-title').innerText = `Editing: ${store.tableName}`;
+
+            document.getElementById('input-fields').innerHTML = store.columns.map((col, i) => `
+                <div style="margin: 5px 0;">
+                    <label>${col}:</label>
+                    <input type="text" id="field-${i}">
+                </div>
+            `).join('');
+
+            const headerHtml = store.columns.map(col => `<th>${col}</th>`).join('') + "<th>Actions</th>";
+            document.getElementById('table-header').innerHTML = headerHtml;
+
+            document.getElementById('table-body').innerHTML = store.rows.map(row => `
+                <tr>
+                    ${row.map(cell => `<td>${cell}</td>`).join('')}
+                    <td>
+                        <button onclick="actions.editEntry('${row[0]}')">Edit</button>
+                        <button onclick="actions.deleteEntry('${row[0]}')">Delete</button>
+                    </td>
+                </tr>
+            `).join('');
+        },
+
+        toggleEditor(isOpen)
+        {
+            document.getElementById('editor-pane').style.display = isOpen ? 'block' : 'none';
+            document.getElementById('table-container').style.display = isOpen ? 'none' : 'block';
+            document.getElementById('add-btn').style.display = isOpen ? 'none' : 'inline-block';
+            if (!isOpen) this.clearInputs();
+        },
+
+        clearInputs()
+        {
+            store.columns.forEach((_, i) => document.getElementById(`field-${i}`).value = "");
+        }
+    };
+
+    const actions = {
+        async loadTable()
+        {
+            const name = document.getElementById('table-input').value;
+            if (!name) return alert("Please enter a table name.");
+
+            const response = await fetch(`http://138.68.140.83:${port_number}/api/records/load?tableName=${name}`);
+            const json = await response.json();
+
+            if (json.error) return alert(json.error);
+
+            // Update Store
+            store.tableName = name;
+            store.columns = json.columns;
+            store.rows = json.data;
+
+            ui.renderAll();
+        },
+
+        async saveEntry()
+        {
+            const params = new URLSearchParams({ tableName: store.tableName });
+            const entryData = [];
+
+            // Collect data from dynamic inputs
+            store.columns.forEach((col, i) => {
+                const val = document.getElementById(`field-${i}`).value;
+                params.append(col, val);
+                entryData.push(val);
+            });
+
+            const response = await fetch(`http://138.68.140.83:${port_number}/api/records/save`, { 
+                method: 'POST', 
+                body: params 
+            });
+            const status = await response.text();
+
+            if (status.trim() === "1") {
+                // Update local store: Update existing or add new
+                const existingIndex = store.rows.findIndex(r => r[0] == entryData[0]);
+                if (existingIndex > -1) store.rows[existingIndex] = entryData;
+                else store.rows.push(entryData);
+
+                ui.toggleEditor(false);
+                ui.renderAll();
+            }
+        },
+
+        async deleteEntry(id)
+        {
+            if (!confirm(`Confirm deletion of ${id}?`)) return;
+
+            const params = new URLSearchParams({ tableName: store.tableName, id: id });
+            const response = await fetch(`http://138.68.140.83:${port_number}/api/records/delete`, { 
+                method: 'POST', 
+                body: params 
+            });
+
+            const status = await response.text();
+
+            if (status.trim() === "1") {
+                // Filter the store and refresh
+                store.rows = store.rows.filter(row => row[0] != id);
+                ui.renderAll();
+            }
+        },
+
+        editEntry(id)
+        {
+            const row = store.rows.find(r => r[0] == id);
+            row.forEach((val, i) => {
+                document.getElementById(`field-${i}`).value = val;
+            });
+            ui.toggleEditor(true);
+        }
+    };
+</script>
+
+</body>
+</html>
