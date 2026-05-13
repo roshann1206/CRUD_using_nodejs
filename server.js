@@ -29,4 +29,4 @@ app.use('/api/records/save', saveRecord(dbPool));
 app.use('/api/records/load', loadAll(dbPool));
 app.use('/api/records/delete', deleteRecord(dbPool));
 
-app.listen(serverPort, () => { console.log(`Server active on port: ${serverPort}`); });
+app.listen(serverPort, () => { console.log(`Server active on port-> ${serverPort}`); });
